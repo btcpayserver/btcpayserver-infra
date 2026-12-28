@@ -63,6 +63,33 @@ map $scheme $proxy_x_forwarded_ssl {
 deny 150.230.32.22;
 deny 198.188.7.152;
 deny 192.9.235.178;
+deny 47.237.29.0;
+deny 72.62.198.42;
+
+# Mattermost: share the mail budget across both send endpoints. Keep link
+# confirmation and login independent so users can finish a recovery.
+# Empty keys exempt all other requests from limit_req.
+map "$request_method:$uri" $mm_mail_ip {
+  default "";
+  ~^POST:/api/v4/users/(password/reset|email/verify)/send/?$ $binary_remote_addr;
+}
+map "$request_method:$uri" $mm_confirm_ip {
+  default "";
+  ~^POST:/api/v4/users/(password/reset|email/verify)/?$ $binary_remote_addr;
+}
+map "$request_method:$uri" $mm_login_ip {
+  default "";
+  ~^POST:/api/v4/users/login/?$ $binary_remote_addr;
+}
+
+limit_req_zone $mm_mail_ip zone=mm_mail:1m rate=1r/m;
+limit_req_zone $mm_confirm_ip zone=mm_confirm:1m rate=5r/m;
+limit_req_zone $mm_login_ip zone=mm_login:1m rate=5r/m;
+limit_req_status 429;
+limit_req zone=mm_mail burst=2 nodelay;
+limit_req zone=mm_confirm burst=4 nodelay;
+limit_req zone=mm_login burst=4 nodelay;
+
 gzip_types text/plain text/css application/javascript application/json application/x-javascript text/xml application/xml application/xml+rss text/javascript;
 
 log_format vhost '$host $remote_addr - $remote_user [$time_local] '
